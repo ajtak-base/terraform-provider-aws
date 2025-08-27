@@ -5,7 +5,10 @@ package amplify
 
 import (
 	"context"
+	"encoding/json"
+	yaml "gopkg.in/yaml.v3"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -195,6 +198,39 @@ func resourceApp() *schema.Resource {
 				Optional:     true,
 				Computed:     true,
 				ValidateFunc: validation.StringLenBetween(1, 25000),
+				DiffSuppressFunc: func(k, old, new string, d *schema.ResourceData) bool {
+					log.Printf("[DEBUGKUBA] X3: DiffSuppressFunc custom_headers called: old=%q new=%q", old, new)
+
+					var oldObj interface{}
+					var newObj interface{}
+
+					// Decode old (JSON from API)
+					if err := json.Unmarshal([]byte(strings.TrimSpace(old)), &oldObj); err != nil {
+						return false
+					}
+
+					// Decode new (YAML from config)
+					if err := yaml.Unmarshal([]byte(strings.TrimSpace(new)), &newObj); err != nil {
+						return false
+					}
+
+					// Pokud new má obal "customHeaders", použij tu hodnotu
+					if m, ok := newObj.(map[string]interface{}); ok {
+						if v, ok := m["customHeaders"]; ok {
+							newObj = v
+						}
+					}
+
+					// Normalize both as JSON
+					norm := func(v interface{}) string {
+						b, _ := json.Marshal(v)
+						return string(b)
+					}
+
+					log.Printf("[DEBUGKUBA] X4: DiffSuppressFunc custom_headers called: old=%q new=%q", oldObj, newObj)
+					return norm(oldObj) == norm(newObj)
+
+				},
 			},
 			"custom_rule": {
 				Type:     schema.TypeList,
